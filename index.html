@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Private Photo Gallery</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg:#0b0d12; --card:#131720; --hover:#1a202c; --border:rgba(255,255,255,.09); --text:#f3f4f6; --muted:#9ca3af; --accent:#6366f1; --danger:#ef4444; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Inter',system-ui,sans-serif; background:radial-gradient(circle at 15% 15%,rgba(99,102,241,.14),transparent 40%),var(--bg); color:var(--text); min-height:100vh; }
+    .hidden { display:none !important; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; border:none; border-radius:10px; padding:10px 15px; font-size:13px; font-weight:600; cursor:pointer; transition:.2s; font-family:inherit; }
+    .btn-primary { background:var(--accent); color:#fff; }
+    .btn-primary:hover { background:#4f46e5; }
+    .btn-ghost { background:rgba(255,255,255,.07); color:var(--text); border:1px solid var(--border); }
+    .btn-ghost:hover { background:rgba(255,255,255,.14); }
+    .btn-danger { background:rgba(239,68,68,.15); color:#fca5a5; border:1px solid rgba(239,68,68,.25); }
+    .btn-danger:hover { background:var(--danger); color:#fff; }
+    .btn-full { width:100%; padding:12px; }
+    input, select { width:100%; background:#0d1017; border:1px solid rgba(255,255,255,.16); color:var(--text); padding:11px 13px; border-radius:10px; font-size:14px; outline:none; }
+    input:focus, select:focus { border-color:var(--accent); }
+    /* Auth */
+    .auth-wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+    .auth-card { width:100%; max-width:400px; background:rgba(19,23,32,.9); backdrop-filter:blur(16px); border:1px solid var(--border); border-radius:20px; padding:32px 28px; box-shadow:0 24px 60px rgba(0,0,0,.55); }
+    .brand { display:flex; align-items:center; gap:10px; margin-bottom:16px; }
+    .icon { width:40px; height:40px; border-radius:12px; background:linear-gradient(135deg,#6366f1,#8b5cf6); display:grid; place-items:center; font-size:19px; }
+    .field { margin:14px 0; }
+    .field label { display:block; font-size:12px; color:#d1d5db; margin-bottom:6px; }
+    .msg { margin-top:12px; padding:10px; border-radius:10px; font-size:13px; display:none; }
+    .msg.error { display:block; background:rgba(239,68,68,.15); color:#fca5a5; }
+    .msg.success { display:block; background:rgba(16,185,129,.15); color:#6ee7b7; }
+    /* Nav & Main */
+    .navbar { position:sticky; top:0; z-index:40; background:rgba(11,13,18,.82); backdrop-filter:blur(14px); border-bottom:1px solid var(--border); }
+    .nav-in { max-width:1300px; margin:0 auto; padding:14px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    .nav-actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .container { max-width:1300px; margin:0 auto; padding:22px 20px 60px; }
+    .toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:20px; flex-wrap:wrap; }
+    .albums { display:flex; gap:8px; flex-wrap:wrap; }
+    .pill { background:var(--card); border:1px solid var(--border); color:var(--muted); padding:7px 14px; border-radius:999px; font-size:13px; cursor:pointer; }
+    .pill.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .pill.add { border-style:dashed; color:#a5b4fc; }
+    /* Grid */
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:16px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; overflow:hidden; transition:.2s; }
+    .card:hover { transform:translateY(-3px); border-color:rgba(255,255,255,.2); }
+    .thumb { position:relative; aspect-ratio:4/3; overflow:hidden; background:#090b10; cursor:zoom-in; }
+    .thumb img { width:100%; height:100%; object-fit:cover; transition:.3s; }
+    .card:hover .thumb img { transform:scale(1.05); }
+    .tag { position:absolute; top:8px; left:8px; background:rgba(11,13,18,.75); padding:3px 9px; border-radius:999px; font-size:11px; border:1px solid rgba(255,255,255,.15); }
+    .body { padding:12px; }
+    .name { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .meta { font-size:11px; color:var(--muted); margin:3px 0 10px; }
+    .actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .actions .btn { padding:7px; font-size:12px; }
+    .empty { text-align:center; padding:60px 20px; border:1.5px dashed rgba(255,255,255,.16); border-radius:18px; background:rgba(19,23,32,.6); }
+    /* Modal & Lightbox */
+    .backdrop { position:fixed; inset:0; background:rgba(0,0,0,.75); backdrop-filter:blur(8px); display:none; align-items:center; justify-content:center; z-index:100; padding:20px; }
+    .backdrop.open { display:flex; }
+    .modal { width:100%; max-width:440px; background:var(--card); border:1px solid rgba(255,255,255,.14); border-radius:18px; padding:22px; }
+    .modal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+    .close { background:rgba(255,255,255,.1); border:none; color:#fff; width:30px; height:30px; border-radius:50%; cursor:pointer; }
+    .dropzone { border:2px dashed rgba(255,255,255,.18); border-radius:12px; padding:26px 14px; text-align:center; cursor:pointer; margin:12px 0; }
+    .lightbox { position:fixed; inset:0; background:rgba(5,7,10,.94); display:none; flex-direction:column; align-items:center; justify-content:center; z-index:120; padding:20px; }
+    .lightbox.open { display:flex; }
+    .lightbox img { max-width:92vw; max-height:76vh; border-radius:12px; object-fit:contain; }
+    .lb-bar { margin-top:16px; display:flex; align-items:center; gap:10px; background:rgba(19,23,32,.9); padding:10px 16px; border-radius:999px; border:1px solid var(--border); flex-wrap:wrap; justify-content:center; }
+    .toast { position:fixed; bottom:20px; right:20px; background:#1f2937; color:#fff; padding:11px 16px; border-radius:10px; font-size:13px; opacity:0; transition:.25s; pointer-events:none; z-index:200; }
+    .toast.show { opacity:1; }
+  </style>
+</head>
+<body>
+  <div id="authView" class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand"><div class="icon">🖼️</div><div><b>Private Vault</b><div style="font-size:12px;color:var(--muted);">Personal Photo Gallery</div></div></div>
+      <h2 style="margin-bottom:6px;">Sign in with OTP</h2>
+      <p style="font-size:13px;color:var(--muted);">Enter your email to get a login code.</p>
+      <div id="emailStep">
+        <div class="field"><label>Email Address</label><input type="email" id="emailInput" placeholder="abhiram13406@gmail.com" /></div>
+        <button id="sendOtpBtn" class="btn btn-primary btn-full">Send Login OTP</button>
+      </div>
+      <div id="otpStep" class="hidden">
+        <div class="field"><label>Verification Code (OTP)</label><input type="text" id="otpInput" placeholder="Enter OTP from Gmail" /></div>
+        <button id="verifyOtpBtn" class="btn btn-primary btn-full">Verify & Login</button>
+        <button id="backBtn" class="btn btn-ghost btn-full" style="margin-top:8px;">Change Email</button>
+      </div>
+      <div id="authMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <div id="appView" class="hidden">
+    <header class="navbar">
+      <div class="nav-in">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div class="icon">🖼️</div>
+          <div><div style="font-weight:700;font-size:16px;">Private Photo Gallery</div><div id="userEmailLabel" style="font-size:12px;color:var(--muted);"></div></div>
+        </div>
+        <div class="nav-actions">
+          <button id="openUploadBtn" class="btn btn-primary">⬆ Upload</button>
+          <button id="refreshBtn" class="btn btn-ghost">↻ Refresh</button>
+          <button id="logoutBtn" class="btn btn-danger">Logout</button>
+        </div>
+      </div>
+    </header>
+    <main class="container">
+      <div class="toolbar">
+        <div id="albumsBar" class="albums"></div>
+        <div id="photoCount" style="font-size:13px;color:var(--muted);">0 photos</div>
+      </div>
+      <div id="galleryGrid" class="grid"></div>
+      <div id="emptyState" class="empty hidden">
+        <div style="font-size:36px;">📷</div>
+        <h3 style="margin:8px 0 4px;">No photos in this album</h3>
+        <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">Upload photos to keep them safely organized.</p>
+        <button onclick="openUpload()" class="btn btn-primary">Choose Images</button>
+      </div>
+    </main>
+  </div>
+
+  <div id="uploadModal" class="backdrop">
+    <div class="modal">
+      <div class="modal-head"><h3>Upload Photos</h3><button class="close" onclick="closeUpload()">×</button></div>
+      <div class="field"><label>Save to Album</label><select id="uploadAlbumSelect"></select></div>
+      <div class="dropzone" onclick="document.getElementById('fileInput').click()">
+        <div style="font-size:28px;">☁️</div><b>Click to choose images</b>
+        <input type="file" id="fileInput" accept="image/*" multiple class="hidden" />
+      </div>
+      <div id="selectedFilesText" style="font-size:12px;color:var(--muted);margin-bottom:12px;">No files selected</div>
+      <button id="confirmUploadBtn" class="btn btn-primary btn-full">Start Upload</button>
+    </div>
+  </div>
+
+  <div id="albumModal" class="backdrop">
+    <div class="modal" style="max-width:360px;">
+      <div class="modal-head"><h3>Create New Album</h3><button class="close" onclick="closeAlbum()">×</button></div>
+      <div class="field"><label>Album Name</label><input type="text" id="newAlbumName" placeholder="e.g. Family, Friends" /></div>
+      <button id="createAlbumBtn" class="btn btn-primary btn-full">Create Album</button>
+    </div>
+  </div>
+
+  <div id="lightbox" class="lightbox" onclick="if(event.target===this) closeLightbox()">
+    <img id="lbImg" src="" alt="Preview" />
+    <div class="lb-bar">
+      <span id="lbTitle" style="font-size:13px;font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+      <button id="lbDl" class="btn btn-primary">⬇ Download</button>
+      <button id="lbDel" class="btn btn-danger">🗑 Delete</button>
+      <button class="btn btn-ghost" onclick="closeLightbox()">Close</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // === PASTE YOUR SUPABASE KEY BELOW ===
+    const SUPABASE_URL = 'https://insuumzgnyeoctpmtqap.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_dnbkV9_OssSLDmbSkfyADQ_WtDcgCCe';
+    const BUCKET_NAME = 'photos';
+    // =====================================
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false
+      }
+    });
+    
+    const $ = id => document.getElementById(id);
+    let currentUser = null, allPhotos = [], activeAlbum = 'All', pendingFiles = [];
+    let customAlbums = JSON.parse(localStorage.getItem('pg_albums') || '["General","Family","Friends"]');
+
+    function toast(t) { $('toast').textContent = t; $('toast').classList.add('show'); setTimeout(() => $('toast').classList.remove('show'), 2500); }
+    function msg(t, type) { $('authMsg').textContent = t; $('authMsg').className = 'msg ' + type; }
+
+    $('sendOtpBtn').onclick = async () => {
+      const email = $('emailInput').value.trim();
+      if (!email) return msg('Enter your email address.', 'error');
+      $('sendOtpBtn').disabled = true; $('sendOtpBtn').textContent = 'Sending...';
+      const { error } = await sb.auth.signInWithOtp({ email });
+      $('sendOtpBtn').disabled = false; $('sendOtpBtn').textContent = 'Send Login OTP';
+      if (error) return msg(error.message, 'error');
+      msg('OTP sent! Check your Gmail.', 'success');
+      $('emailStep').classList.add('hidden'); $('otpStep').classList.remove('hidden');
+    };
+
+    $('verifyOtpBtn').onclick = async () => {
+      const email = $('emailInput').value.trim(), token = $('otpInput').value.trim();
+      if (!token) return msg('Enter OTP code.', 'error');
+      const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
+      if (error) return msg(error.message, 'error');
+      initSession();
+    };
+
+    $('backBtn').onclick = () => { $('otpStep').classList.add('hidden'); $('emailStep').classList.remove('hidden'); $('authMsg').className = 'msg'; };
+    $('logoutBtn').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+    async function initSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return;
+      currentUser = session.user;
+      $('userEmailLabel').textContent = currentUser.email;
+      $('authView').classList.add('hidden'); $('appView').classList.remove('hidden');
+      await loadPhotos();
+    }
+
+    async function loadPhotos() {
+      const root = currentUser.id, results = [];
+      async function scan(prefix, album) {
+        const { data } = await sb.storage.from(BUCKET_NAME).list(prefix, { limit: 200, sortBy: { column: 'created_at', order: 'desc' } });
+        for (const it of (data || [])) {
+          if (!it.name || it.name === '.emptyFolderPlaceholder') continue;
+          const isDir = !it.id || !it.metadata;
+          if (isDir && prefix === root) {
+            if (!customAlbums.includes(it.name)) customAlbums.push(it.name);
+            await scan(`${root}/${it.name}`, it.name);
+          } else if (!isDir) {
+            const fullPath = `${prefix}/${it.name}`;
+            const { data: s } = await sb.storage.from(BUCKET_NAME).createSignedUrl(fullPath, 3600);
+            results.push({ name: it.name, fullPath, album, url: s?.signedUrl || '', createdAt: it.created_at || new Date().toISOString() });
+          }
+        }
+      }
+      await scan(root, 'General');
+      localStorage.setItem('pg_albums', JSON.stringify(customAlbums));
+      allPhotos = results.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      renderAlbums(); renderGallery();
+    }
+
+    function renderAlbums() {
+      const bar = $('albumsBar'); bar.innerHTML = '';
+      ['All', ...customAlbums].forEach(a => {
+        const count = a === 'All' ? allPhotos.length : allPhotos.filter(p => p.album === a).length;
+        const b = document.createElement('button');
+        b.className = 'pill' + (activeAlbum === a ? ' active' : '');
+        b.textContent = a === 'All' ? `All Photos (${count})` : `${a} (${count})`;
+        b.onclick = () => { activeAlbum = a; renderAlbums(); renderGallery(); };
+        bar.appendChild(b);
+      });
+      const add = document.createElement('button'); add.className = 'pill add'; add.textContent = '+ New Album';
+      add.onclick = () => $('albumModal').classList.add('open'); bar.appendChild(add);
+      $('uploadAlbumSelect').innerHTML = customAlbums.map(a => `<option value="${a}">${a}</option>`).join('');
+    }
+
+    function renderGallery() {
+      const list = activeAlbum === 'All' ? allPhotos : allPhotos.filter(p => p.album === activeAlbum);
+      $('photoCount').textContent = `${list.length} photos`;
+      const grid = $('galleryGrid'); grid.innerHTML = '';
+      if (!list.length) return $('emptyState').classList.remove('hidden');
+      $('emptyState').classList.add('hidden');
+      list.forEach(p => {
+        const clean = p.name.replace(/^\d+-/, '');
+        const c = document.createElement('div'); c.className = 'card';
+        c.innerHTML = `<div class="thumb"><img src="${p.url}" loading="lazy"><span class="tag">${p.album}</span></div>
+          <div class="body"><div class="name">${clean}</div><div class="meta">${new Date(p.createdAt).toLocaleDateString('en-IN')}</div>
+          <div class="actions"><button class="btn btn-ghost dl">⬇ Download</button><button class="btn btn-danger del">🗑 Delete</button></div></div>`;
+        c.querySelector('.thumb').onclick = () => openLb(p);
+        c.querySelector('.dl').onclick = () => download(p);
+        c.querySelector('.del').onclick = () => delPhoto(p);
+        grid.appendChild(c);
+      });
+    }
+
+    async function download(p) {
+      toast('Downloading...');
+      const blob = await (await fetch(p.url)).blob();
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = p.name.replace(/^\d+-/, '');
+      a.click(); URL.revokeObjectURL(a.href);
+    }
+
+    async function delPhoto(p) {
+      if (!confirm('Delete this photo?')) return;
+      await sb.storage.from(BUCKET_NAME).remove([p.fullPath]);
+      closeLightbox(); toast('Deleted'); await loadPhotos();
+    }
+
+    function openLb(p) {
+      $('lbImg').src = p.url; $('lbTitle').textContent = p.name.replace(/^\d+-/, '');
+      $('lbDl').onclick = () => download(p); $('lbDel').onclick = () => delPhoto(p);
+      $('lightbox').classList.add('open');
+    }
+    function closeLightbox() { $('lightbox').classList.remove('open'); }
+    function openUpload() { pendingFiles = []; $('selectedFilesText').textContent = 'No files selected'; $('uploadModal').classList.add('open'); }
+    function closeUpload() { $('uploadModal').classList.remove('open'); }
+    function closeAlbum() { $('albumModal').classList.remove('open'); }
+
+    $('openUploadBtn').onclick = openUpload;
+    $('refreshBtn').onclick = () => { loadPhotos(); toast('Refreshed'); };
+    $('fileInput').onchange = e => { pendingFiles = Array.from(e.target.files); $('selectedFilesText').textContent = `${pendingFiles.length} file(s) selected`; };
+
+    $('confirmUploadBtn').onclick = async () => {
+      if (!pendingFiles.length) return toast('Choose images first');
+      const album = $('uploadAlbumSelect').value || 'General';
+      $('confirmUploadBtn').disabled = true; $('confirmUploadBtn').textContent = 'Uploading...';
+      for (const f of pendingFiles) {
+        const name = `${Date.now()}-${f.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+        const path = album === 'General' ? `${currentUser.id}/${name}` : `${currentUser.id}/${album}/${name}`;
+        await sb.storage.from(BUCKET_NAME).upload(path, f);
+      }
+      $('confirmUploadBtn').disabled = false; $('confirmUploadBtn').textContent = 'Start Upload';
+      closeUpload(); toast('Uploaded!'); await loadPhotos();
+    };
+
+    $('createAlbumBtn').onclick = () => {
+      const n = $('newAlbumName').value.trim().replace(/[^a-zA-Z0-9 _-]/g, '');
+      if (!n) return toast('Enter album name');
+      if (!customAlbums.includes(n)) { customAlbums.push(n); localStorage.setItem('pg_albums', JSON.stringify(customAlbums)); }
+      activeAlbum = n; $('newAlbumName').value = ''; closeAlbum(); renderAlbums(); renderGallery(); toast('Album created!');
+    };
+
+    initSession();
+  </script>
+</body>
+</html>
